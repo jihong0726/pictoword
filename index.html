@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>图片转文字小工具</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Tesseract.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      background: #050816;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #f5f5f5;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 1100px;
+      height: 86vh;
+      background: radial-gradient(circle at top left, #1f2937, #020617);
+      border-radius: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .app-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .title {
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .subtitle {
+      font-size: 12px;
+      color: #9ca3af;
+      margin-top: 2px;
+    }
+
+    .badge {
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.15);
+      border: 1px solid rgba(96, 165, 250, 0.6);
+      color: #bfdbfe;
+    }
+
+    .app-body {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.05fr 1.2fr;
+      gap: 16px;
+      min-height: 0;
+    }
+
+    .panel {
+      background: rgba(15, 23, 42, 0.95);
+      border-radius: 18px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      min-height: 0;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 13px;
+      color: #e5e7eb;
+    }
+
+    .panel-header span {
+      font-weight: 600;
+    }
+
+    .panel-header small {
+      color: #9ca3af;
+      font-size: 11px;
+    }
+
+    .upload-zone {
+      flex: 1;
+      border-radius: 14px;
+      border: 1px dashed rgba(148, 163, 184, 0.6);
+      background: rgba(15, 23, 42, 0.85);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s, transform 0.1s;
+      min-height: 0;
+    }
+
+    .upload-zone.dragover {
+      border-color: #60a5fa;
+      background: rgba(30, 64, 175, 0.6);
+      transform: translateY(-1px);
+    }
+
+    .upload-icon {
+      font-size: 28px;
+      margin-bottom: 8px;
+    }
+
+    .upload-title {
+      font-size: 14px;
+      margin-bottom: 4px;
+    }
+
+    .upload-tip {
+      font-size: 11px;
+      color: #9ca3af;
+      margin-bottom: 8px;
+    }
+
+    .upload-extra {
+      font-size: 10px;
+      color: #6b7280;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .preview {
+      margin-top: 10px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(55, 65, 81, 0.9);
+      background: #020617;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 130px;
+      max-height: 220px;
+    }
+
+    .preview img {
+      max-width: 100%;
+      max-height: 220px;
+      object-fit: contain;
+      display: block;
+    }
+
+    .controls {
+      margin-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+      font-size: 11px;
+      color: #9ca3af;
+    }
+
+    .left-controls {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .small-tag {
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(156, 163, 175, 0.7);
+      font-size: 10px;
+      color: #e5e7eb;
+    }
+
+    .btn {
+      border: none;
+      outline: none;
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: transform 0.08s, box-shadow 0.1s, background 0.15s;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      color: #f9fafb;
+      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.6);
+    }
+
+    .btn-primary:active {
+      transform: translateY(1px);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.6);
+    }
+
+    .btn-secondary {
+      background: rgba(31, 41, 55, 0.9);
+      color: #e5e7eb;
+      border: 1px solid rgba(75, 85, 99, 0.9);
+    }
+
+    .btn-secondary:active {
+      transform: translateY(1px);
+    }
+
+    .status {
+      font-size: 11px;
+      color: #9ca3af;
+      margin-top: 4px;
+      min-height: 14px;
+    }
+
+    .status span.ok {
+      color: #4ade80;
+    }
+
+    .status span.warn {
+      color: #f97316;
+    }
+
+    .status span.error {
+      color: #f97373;
+    }
+
+    .result-box {
+      flex: 1;
+      background: rgba(15, 23, 42, 0.85);
+      border-radius: 14px;
+      border: 1px solid rgba(55, 65, 81, 0.9);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .result-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: #9ca3af;
+      margin-bottom: 6px;
+    }
+
+    .result-toolbar-left {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: #22c55e;
+    }
+
+    .result-text {
+      flex: 1;
+      width: 100%;
+      border-radius: 10px;
+      border: none;
+      resize: none;
+      padding: 8px;
+      font-size: 13px;
+      background: #020617;
+      color: #e5e7eb;
+      outline: none;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+      min-height: 0;
+    }
+
+    .result-text::placeholder {
+      color: #4b5563;
+    }
+
+    .footer {
+      margin-top: 8px;
+      text-align: right;
+      font-size: 10px;
+      color: #6b7280;
+    }
+
+    @media (max-width: 900px) {
+      .app {
+        height: auto;
+        margin: 16px;
+      }
+
+      .app-body {
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="app-header">
+      <div>
+        <div class="title">图片转文字 · OCR 小工具</div>
+        <div class="subtitle">上传截图 / 照片 → 提取中文 / 英文文字，可复制使用</div>
+      </div>
+      <div class="badge">本地识别 · 适合放 GitHub Pages</div>
+    </div>
+
+    <div class="app-body">
+      <!-- 左侧：上传 & 预览 -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>1. 上传图片</span>
+          <small>支持 JPG / PNG / 截图</small>
+        </div>
+
+        <label class="upload-zone" id="upload-zone">
+          <input type="file" id="file-input" accept="image/*" />
+          <div class="upload-icon">📤</div>
+          <div class="upload-title">点击选择图片，或把图片拖拽到这里</div>
+          <div class="upload-tip">建议：清晰截图、文字不要太小，识别效果更好</div>
+          <div class="upload-extra">目前配置：中文（简体） + 英文</div>
+        </label>
+
+        <div class="preview" id="preview">
+          <span style="font-size:12px;color:#6b7280;">暂无预览</span>
+        </div>
+
+        <div class="controls">
+          <div class="left-controls">
+            <div class="small-tag">语言：chi_sim + eng</div>
+            <div class="small-tag">引擎：Tesseract.js</div>
+          </div>
+          <div>
+            <button class="btn btn-secondary" id="btn-reselect">重新选择</button>
+            <button class="btn btn-primary" id="btn-recognize">
+              <span>开始识别</span>
+              <span id="progress-label">0%</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="status" id="status"></div>
+      </div>
+
+      <!-- 右侧：识别结果 -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>2. 识别结果</span>
+          <small>可手动修改后复制</small>
+        </div>
+
+        <div class="result-box">
+          <div class="result-toolbar">
+            <div class="result-toolbar-left">
+              <div class="dot"></div>
+              <span id="result-status-text">等待识别</span>
+            </div>
+            <button class="btn btn-secondary" id="btn-copy">复制文字</button>
+          </div>
+          <textarea
+            id="result-text"
+            class="result-text"
+            placeholder="识别后的文字会显示在这里..."
+          ></textarea>
+        </div>
+
+        <div class="footer">
+          小提示：复杂排版、弯曲文字、手写体可能识别不准，可手动微调。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById("file-input");
+    const uploadZone = document.getElementById("upload-zone");
+    const preview = document.getElementById("preview");
+    const btnRecognize = document.getElementById("btn-recognize");
+    const btnReselect = document.getElementById("btn-reselect");
+    const btnCopy = document.getElementById("btn-copy");
+    const statusEl = document.getElementById("status");
+    const progressLabel = document.getElementById("progress-label");
+    const resultText = document.getElementById("result-text");
+    const resultStatusText = document.getElementById("result-status-text");
+
+    let currentFile = null;
+
+    function setStatus(text, type = "") {
+      statusEl.innerHTML = "";
+      if (!text) return;
+      const span = document.createElement("span");
+      if (type) span.classList.add(type);
+      span.textContent = text;
+      statusEl.appendChild(span);
+    }
+
+    function setResultStatus(text) {
+      resultStatusText.textContent = text;
+    }
+
+    function resetPreview() {
+      preview.innerHTML = '<span style="font-size:12px;color:#6b7280;">暂无预览</span>';
+    }
+
+    function handleFile(file) {
+      if (!file) return;
+      if (!file.type.startsWith("image/")) {
+        setStatus("请上传图片文件（JPG / PNG 等）。", "warn");
+        currentFile = null;
+        resetPreview();
+        return;
+      }
+
+      currentFile = file;
+      const url = URL.createObjectURL(file);
+      preview.innerHTML = "";
+      const img = document.createElement("img");
+      img.src = url;
+      img.onload = () => URL.revokeObjectURL(url);
+      preview.appendChild(img);
+      setStatus(`已选择：${file.name}`, "ok");
+      setResultStatus("准备识别，可点击「开始识别」。");
+    }
+
+    // 点击上传区域，触发文件选择
+    uploadZone.addEventListener("click", () => {
+      fileInput.click();
+    });
+
+    // 文件 input 变化
+    fileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      handleFile(file);
+    });
+
+    // 拖拽上传
+    uploadZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      uploadZone.classList.add("dragover");
+    });
+
+    uploadZone.addEventListener("dragleave", (e) => {
+      e.preventDefault();
+      uploadZone.classList.remove("dragover");
+    });
+
+    uploadZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      uploadZone.classList.remove("dragover");
+      const file = e.dataTransfer.files[0];
+      handleFile(file);
+    });
+
+    // 重新选择
+    btnReselect.addEventListener("click", () => {
+      fileInput.value = "";
+      currentFile = null;
+      resetPreview();
+      resultText.value = "";
+      setStatus("已重置，请重新选择图片。");
+      setResultStatus("等待选择图片。");
+      progressLabel.textContent = "0%";
+    });
+
+    // 开始识别
+    btnRecognize.addEventListener("click", async () => {
+      if (!currentFile) {
+        setStatus("请先选择一张图片。", "warn");
+        return;
+      }
+
+      setStatus("正在加载识别引擎并处理图片，请稍等……");
+      setResultStatus("识别中…");
+      progressLabel.textContent = "0%";
+      btnRecognize.disabled = true;
+      btnRecognize.style.opacity = "0.7";
+
+      try {
+        const { data } = await Tesseract.recognize(currentFile, "chi_sim+eng", {
+          logger: (m) => {
+            if (m.status === "recognizing text" && m.progress) {
+              const p = Math.round(m.progress * 100);
+              progressLabel.textContent = p + "%";
+            }
+          },
+        });
+
+        resultText.value = data.text.trim();
+        if (data.text.trim()) {
+          setStatus("识别完成，可以检查及复制文字。", "ok");
+          setResultStatus("识别完成 ✅");
+        } else {
+          setStatus("识别完成，但好像没有识别到文字，请检查图片是否清晰。", "warn");
+          setResultStatus("未识别到文本 ⚠️");
+        }
+      } catch (err) {
+        console.error(err);
+        setStatus("识别失败，可以尝试更换图片或稍后重试。", "error");
+        setResultStatus("识别失败 ❌");
+      } finally {
+        btnRecognize.disabled = false;
+        btnRecognize.style.opacity = "1";
+        if (progressLabel.textContent === "0%") {
+          progressLabel.textContent = "100%";
+        }
+      }
+    });
+
+    // 复制文字
+    btnCopy.addEventListener("click", async () => {
+      const text = resultText.value.trim();
+      if (!text) {
+        setStatus("没有可复制的内容。", "warn");
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+        setStatus("已复制到剪贴板。", "ok");
+      } catch (err) {
+        console.error(err);
+        setStatus("复制失败，可以手动选中后复制。", "warn");
+      }
+    });
+  </script>
+</body>
+</html>
